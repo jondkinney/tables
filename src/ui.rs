@@ -5,7 +5,7 @@ use rune::{
     Align, Color, Cx, El, Icon, LocalTime, PointerPress, PopupItem, PopupMenu, ScrollSpec, Side,
     Spring, Tx, col, el, icon, row, text, text_input,
 };
-use rune_kit::{Kit, Menu, MenuMetrics, ScrollBar};
+use rune_kit::{Kit, Menu, MenuMetrics, PaletteSeed, ScrollBar};
 
 use crate::actions;
 use crate::app::{App, Popover, now_ms, now_serial};
@@ -26,8 +26,20 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Presses in the toolbar leave the keyboard with the grid.
     cx.keyboard_focus_only();
     let dark = cx.system_dark();
-    let t = theme(dark);
-    let mut kit = Kit::neutral(dark);
+    let t = app.desktop.unwrap_or_else(|| theme(dark));
+    let mut kit = if app.desktop.is_some() {
+        Kit::from_palette(PaletteSeed {
+            bg: t.bg,
+            fg: t.text,
+            accent: t.accent,
+        })
+    } else {
+        Kit::neutral(dark)
+    };
+    let r = &mut kit.radius;
+    for radius in [&mut r.xs, &mut r.sm, &mut r.md, &mut r.lg, &mut r.xl] {
+        *radius = t.round(*radius);
+    }
     kit.c.bg_accent = t.accent;
     kit.metrics.menu = Some(MenuMetrics {
         padding: 4.0,
@@ -103,7 +115,7 @@ fn button(t: &Theme, key: &str, label: &str) -> El {
         .h(28.0)
         .min_w(28.0)
         .center()
-        .radius(7.0)
+        .radius(t.round(7.0))
         .hover(t.hover)
         .press(t.press)
 }
@@ -161,7 +173,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, hair: f32, lights: f32) -> El {
         .px(8.0)
         .gap(6.0)
         .items_center()
-        .radius(8.0)
+        .radius(t.round(8.0))
         .fill(t.field)
         .child(icon(&icons::SEARCH, 15.0).color(t.muted))
         .child(
@@ -191,7 +203,7 @@ fn sidebar(app: &App, t: &Theme, kit: &Kit, hair: f32, lights: f32) -> El {
                 .label("Clear search")
                 .size(18.0, 18.0)
                 .center()
-                .radius(9.0)
+                .radius(t.round(9.0))
                 .hover(t.hover)
                 .child(icon(&icons::CLOSE, 13.0).color(t.muted))
                 .on_press(|s: &mut App| s.search.clear()),
@@ -270,7 +282,7 @@ fn footer_button(t: &Theme, key: &str, label: &str, glyph: &'static Icon, shown:
         .px(8.0)
         .gap(7.0)
         .items_center()
-        .radius(6.0)
+        .radius(t.round(6.0))
         .hover(t.hover)
         .child(icon(glyph, 15.0).color(t.muted))
         .child(text(shown).font(font(12.0, 400.0)).color(t.muted))
@@ -341,7 +353,7 @@ fn entry(app: &App, t: &Theme, d: &Doc, open: bool, today: f64) -> El {
         .px(10.0)
         .py(8.0)
         .gap(2.0)
-        .radius(8.0)
+        .radius(t.round(8.0))
         .on_press(move |s: &mut App, tx: &mut Tx| {
             if s.swipe.is_open(&id) {
                 s.swipe.close();
@@ -531,7 +543,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
             .no_focus_ring()
             .h(28.0)
             .px(6.0)
-            .radius(6.0)
+            .radius(t.round(6.0))
             .hover(t.hover)
             .grow(1.0)
             .max_w(320.0)
@@ -572,7 +584,7 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
                     .items_center()
                     .gap(1.0)
                     .child(icon(glyph, 15.0).color(t.muted))
-                    .child(el().size(14.0, 3.0).radius(1.5).fill(tint)),
+                    .child(el().size(14.0, 3.0).radius(t.round(1.5)).fill(tint)),
             )
             .on_press(move |s: &mut App| s.popover = (s.popover != Some(p)).then_some(p))
     };
@@ -751,10 +763,10 @@ fn formula_bar(app: &App, t: &Theme, hair: f32) -> El {
 
 fn panel(t: &Theme) -> El {
     el().fill(t.panel)
-        .radius(10.0)
+        .radius(t.round(10.0))
         .border(
             if t.dark { 1.0 } else { 0.5 },
-            if t.dark {
+            if t.dark || t.tints.is_some() {
                 t.edge
             } else {
                 Color::srgba(0x0000_001F)
@@ -803,7 +815,7 @@ fn summary(app: &App, t: &Theme) -> Option<El> {
             .px(14.0)
             .gap(16.0)
             .items_center()
-            .radius(16.0)
+            .radius(t.round(16.0))
             .inert()
             .children(pairs),
     )
@@ -827,7 +839,7 @@ fn assist(app: &App, t: &Theme) -> Option<El> {
                 .inert()
                 .px(10.0)
                 .py(7.0)
-                .radius(8.0)
+                .radius(t.round(8.0))
                 .instant_changes()
                 .child(text(f.name).font(font(12.0, 600.0)).color(t.text))
                 .child(
@@ -854,7 +866,7 @@ fn assist(app: &App, t: &Theme) -> Option<El> {
             .px(8.0)
             .gap(12.0)
             .items_center()
-            .radius(6.0)
+            .radius(t.round(6.0))
             .child(text(f.name).font(font(12.0, 600.0)).color(ink))
             .child(
                 text(f.help)
@@ -933,7 +945,7 @@ fn agents(app: &App, t: &Theme, hair: f32) -> El {
             .h(26.0)
             .px(11.0)
             .center()
-            .radius(13.0)
+            .radius(t.round(13.0))
             .fill(if on { t.field } else { t.accent })
             .press_scale(0.96)
             .child(

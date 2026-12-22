@@ -13,6 +13,8 @@ mod engine;
 mod grid;
 #[cfg(unix)]
 mod mcp;
+#[cfg(target_os = "linux")]
+mod omarchy;
 mod samples;
 mod store;
 mod swipe;
@@ -42,8 +44,15 @@ fn spec(init: fn() -> App) -> AppSpec<App> {
     }
 }
 
+#[cfg(any(test, not(target_os = "linux")))]
 fn build(init: fn() -> App) -> rune::App<App> {
-    let app = rune::App::new(spec(init))
+    from_spec(spec(init))
+}
+
+fn from_spec(spec: AppSpec<App>) -> rune::App<App> {
+    let app = rune::App::new(spec)
+        // Its launcher entry has this name too, so the desktop knows the window by it.
+        .app_id(app::APP_ID)
         .titlebar(Titlebar::new(ui::BAR_H))
         .on_popup_menu(|s: &mut App, request, _| s.menu = Some(request))
         .on_close(leave)
@@ -114,12 +123,17 @@ fn menus() -> Vec<MenuItem<App>> {
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
+    #[cfg(not(target_os = "linux"))]
     let app = build(App::launch);
+    #[cfg(target_os = "linux")]
+    let app = from_spec(omarchy_spec());
     #[cfg(not(target_arch = "wasm32"))]
     let app = {
         let handle = app.handle();
         app.on_ready(move |_| {
             sync::start(handle.clone());
+            #[cfg(target_os = "linux")]
+            omarchy::follow(handle.clone());
             #[cfg(unix)]
             {
                 mcp::listen(handle.clone());
@@ -136,6 +150,24 @@ pub fn start() {
         }
     };
     app.run();
+}
+
+/// The window in the desktop's colours and font. Off Omarchy it is as it is elsewhere.
+#[cfg(target_os = "linux")]
+fn omarchy_spec() -> AppSpec<App> {
+    let mut spec = spec(|| {
+        let mut app = App::launch();
+        app.desktop = omarchy::look();
+        app
+    });
+    if omarchy::look().is_some()
+        && let Some(font) = omarchy::font()
+    {
+        let font: &'static str = font.leak();
+        spec.families = (font, font);
+        theme::MONOSPACE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    spec
 }
 
 /// Serves Tables to a local agent over standard input and output.

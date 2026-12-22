@@ -1,5 +1,7 @@
 //! Colours, type, and icons.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rune::{Color, TextStyle};
 
 use crate::engine::Tint;
@@ -7,7 +9,7 @@ use crate::engine::Tint;
 /// How many times faster than Rune's defaults everything in the window moves and fades.
 pub const PACE: f32 = 2.5;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub dark: bool,
     pub bg: Color,
@@ -30,6 +32,10 @@ pub struct Theme {
     pub panel: Color,
     pub shadow: Color,
     pub danger: Color,
+    /// The roundest a corner gets.
+    pub corner: f32,
+    /// The desktop's fill and ink for each of [`Tint::ALL`], in place of the ones here.
+    pub tints: Option<[(Color, Color); 9]>,
 }
 
 pub fn theme(dark: bool) -> Theme {
@@ -54,6 +60,8 @@ pub fn theme(dark: bool) -> Theme {
             panel: c(0x2C2C2F),
             shadow: Color::srgba(0x00000073),
             danger: c(0xFF6961),
+            corner: f32::INFINITY,
+            tints: None,
         }
     } else {
         Theme {
@@ -75,12 +83,21 @@ pub fn theme(dark: bool) -> Theme {
             panel: c(0xFFFFFF),
             shadow: Color::srgba(0x00000026),
             danger: c(0xD70015),
+            corner: f32::INFINITY,
+            tints: None,
         }
     }
 }
 
 impl Theme {
+    pub fn round(&self, radius: f32) -> f32 {
+        radius.min(self.corner)
+    }
+
     pub fn fill(&self, t: Tint) -> Color {
+        if let Some(tints) = &self.tints {
+            return tints[t as usize].0;
+        }
         Color::srgb(match (t, self.dark) {
             (Tint::Gray, false) => 0xF1F1F4,
             (Tint::Red, false) => 0xFFE3E0,
@@ -104,6 +121,9 @@ impl Theme {
     }
 
     pub fn ink(&self, t: Tint) -> Color {
+        if let Some(tints) = &self.tints {
+            return tints[t as usize].1;
+        }
         Color::srgb(match (t, self.dark) {
             (Tint::Gray, false) => 0x75757A,
             (Tint::Red, false) => 0xD0021B,
@@ -144,6 +164,10 @@ pub const fn font(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight)
 }
 
+/// Whether the window is set in a monospace font, as Omarchy's are.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub static MONOSPACE: AtomicBool = AtomicBool::new(false);
+
 /// Cell text. Digits share one width so columns of numbers line up.
 pub fn cell_font(bold: bool, italic: bool) -> TextStyle {
     TextStyle {
@@ -155,6 +179,10 @@ pub fn cell_font(bold: bool, italic: bool) -> TextStyle {
 
 /// Roughly how wide `s` draws in [`cell_font`]: enough to tell whether it fits its cell.
 pub fn text_width(s: &str, bold: bool) -> f32 {
+    if MONOSPACE.load(Ordering::Relaxed) {
+        let em = |c: char| if c < '\u{1100}' { 0.6 } else { 1.2 };
+        return s.chars().map(em).sum::<f32>() * 13.0;
+    }
     let em: f32 = s
         .chars()
         .map(|c| match c {
