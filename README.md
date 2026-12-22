@@ -1,6 +1,8 @@
 ## Tables
 
-Tables is a minimal, native spreadsheet app for macOS. It's like Apple Notes for Excel.
+This is a version of Tables that runs on [Omarchy](https://omarchy.org). It is a fork of [Taylor Otwell's Tables](https://github.com/taylorotwell/tables), which he made for macOS.
+
+Tables is a minimal, native spreadsheet app. It's like Apple Notes for Excel.
 
 - Over 100 of the functions you already know, from `SUM` and `IF` to `XLOOKUP`.
 - Currency, percent and date formats, text styles, and cell colors.
@@ -19,7 +21,7 @@ Tables is written in Rust with [Rune](https://github.com/anomalyco/rune).
 
 ## Omarchy
 
-This fork of [taylorotwell/tables](https://github.com/taylorotwell/tables) also runs on [Omarchy](https://omarchy.org). It uses the current theme, the system font and the corners of your windows, and an open window changes along when you switch themes. A new font shows after a restart.
+On Omarchy, Tables uses the current theme, the system font and the corners of your windows, and an open window changes along when you switch themes. A new font shows after a restart.
 
 You need Rust, which `omarchy install dev-env rust` installs. Then build Tables and add it to the launcher:
 
