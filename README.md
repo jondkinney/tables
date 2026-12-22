@@ -1,6 +1,6 @@
 ## Tables
 
-This is a version of Tables that runs on [Omarchy](https://omarchy.org). It is a fork of [Taylor Otwell's Tables](https://github.com/taylorotwell/tables), which he made for macOS.
+This is a version of Tables that runs on [Omarchy](https://omarchy.org). It is a fork of [Taylor Otwell's Tables](https://github.com/taylorotwell/tables), originally made for macOS.
 
 Tables is a minimal, native spreadsheet app. It's like Apple Notes for Excel.
 
