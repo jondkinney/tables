@@ -526,7 +526,7 @@ fn cell_text(app: &App, t: &Theme, p: Pos, x: f32, y: f32, w: f32) -> El {
     let ink = match (value, style.color) {
         (Value::Err(_), _) => t.danger,
         (_, Some(tint)) => t.ink(tint),
-        _ => t.text,
+        _ => t.text_on(style.fill),
     };
     let e = text(shown)
         .key(p.to_string())
@@ -681,7 +681,9 @@ fn editor(app: &App, t: &Theme, layer: Layer, p: Pos, place: Place) -> El {
     let sheet = app.sheet();
     let style = sheet.style(p);
     let (x, y, w) = (col_x(sheet, p.col), layer.y(p.row), sheet.width(p.col));
-    let ink = style.color.map_or(t.text, |c| t.ink(c));
+    // Typing in the cell covers its fill.
+    let fill = style.fill.filter(|_| place == Place::Bar);
+    let ink = style.color.map_or(t.text_on(fill), |c| t.ink(c));
     if place == Place::Bar {
         let shown = text(app.input.text.clone())
             .font(cell_font(style.bold, style.italic))

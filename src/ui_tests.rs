@@ -306,6 +306,27 @@ fn a_menu_command_and_a_colour_apply_to_the_whole_selection() {
 }
 
 #[test]
+fn hovering_more_offers_tailwind_colours_that_save_by_name() {
+    let mut w = Window::blank();
+    w.keys("Sky\n");
+    w.click_cell("A1");
+    w.click("fill-color");
+    assert!(w.rt.find("tint-Sky 400").is_none());
+    let (x, y) = w.rt.find("more-colors").unwrap();
+    w.rt.pointer_move(x, y);
+    w.frames(2);
+    w.click("tint-Sky 400");
+    assert_eq!(w.rt.state.popover, None);
+    let fill = w.rt.state.sheet().style(pos("A1")).fill.unwrap();
+    assert_eq!(fill.fixed(), Some(0x00BCFF));
+
+    let saved = store::Saved::of(w.rt.state.doc()).json();
+    assert!(saved.contains(r#""fill":"Sky 400""#), "{saved}");
+    let back = store::Saved::parse(&saved).unwrap().sheet();
+    assert_eq!(back.style(pos("A1")).fill, Some(fill));
+}
+
+#[test]
 fn selected_columns_sort_by_any_one_of_them() {
     let mut w = Window::blank();
     let rows = "Item\tCost\tTwice\tNote\n\

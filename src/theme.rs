@@ -94,9 +94,18 @@ impl Theme {
         radius.min(self.corner)
     }
 
+    /// The desktop's fill and ink for `t`.
+    fn themed(&self, t: Tint) -> Option<(Color, Color)> {
+        let place = Tint::ALL.iter().position(|named| *named == t)?;
+        self.tints.map(|tints| tints[place])
+    }
+
     pub fn fill(&self, t: Tint) -> Color {
-        if let Some(tints) = &self.tints {
-            return tints[t as usize].0;
+        if let Some(rgb) = t.fixed() {
+            return Color::srgb(rgb);
+        }
+        if let Some(themed) = self.themed(t) {
+            return themed.0;
         }
         Color::srgb(match (t, self.dark) {
             (Tint::Gray, false) => 0xF1F1F4,
@@ -117,12 +126,35 @@ impl Theme {
             (Tint::Blue, true) => 0x22395C,
             (Tint::Purple, true) => 0x3D3159,
             (Tint::Pink, true) => 0x512B3D,
+            (Tint::Black | Tint::White | Tint::Shade { .. }, _) => unreachable!("fixed"),
         })
     }
 
+    /// Text of no chosen colour, on a cell's fill. A fixed fill can be dark in light mode or the
+    /// reverse, so its text is whichever of black and white stands out more.
+    pub fn text_on(&self, fill: Option<Tint>) -> Color {
+        let Some(rgb) = fill.and_then(Tint::fixed) else {
+            return self.text;
+        };
+        let part = |shift: u32| {
+            let c = f64::from(rgb >> shift & 0xFF) / 255.0;
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let light = 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0);
+        // Where both have the same WCAG contrast.
+        Color::srgb(if light > 0.205 { 0x1D_1D1F } else { 0xFF_FFFF })
+    }
+
     pub fn ink(&self, t: Tint) -> Color {
-        if let Some(tints) = &self.tints {
-            return tints[t as usize].1;
+        if let Some(rgb) = t.fixed() {
+            return Color::srgb(rgb);
+        }
+        if let Some(themed) = self.themed(t) {
+            return themed.1;
         }
         Color::srgb(match (t, self.dark) {
             (Tint::Gray, false) => 0x75757A,
@@ -143,6 +175,7 @@ impl Theme {
             (Tint::Blue, true) => 0x6CAEFF,
             (Tint::Purple, true) => 0xC79BFF,
             (Tint::Pink, true) => 0xFF86B5,
+            (Tint::Black | Tint::White | Tint::Shade { .. }, _) => unreachable!("fixed"),
         })
     }
 

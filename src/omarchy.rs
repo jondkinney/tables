@@ -101,6 +101,8 @@ fn from_colors(text: &str) -> Option<Theme> {
             Tint::Blue => get("blue"),
             Tint::Purple => get("magenta"),
             Tint::Pink => get("bright_magenta"),
+            // Fixed colours, which no theme changes.
+            Tint::Black | Tint::White | Tint::Shade { .. } => None,
         };
         // Some themes paint every name one hue. A cell marked red has to be red, so where the
         // theme's colour is another one Tables keeps its own.
@@ -247,6 +249,16 @@ green = "#4fe88f"
             let t = from_colors(colors).unwrap();
             assert!(same_hue(t.ink(Tint::Red), theme(t.dark).ink(Tint::Red)));
             assert!(!same_hue(t.ink(Tint::Red), t.ink(Tint::Green)));
+        }
+    }
+
+    #[test]
+    fn a_fixed_colour_is_the_same_in_every_theme() {
+        let sky = Tint::try_from("Sky 400".to_string()).unwrap();
+        for colors in [NIGHT, PAPER, MATRIX] {
+            let t = from_colors(colors).unwrap();
+            assert_eq!(t.fill(sky).hex(), "#00bcffff");
+            assert_eq!(t.ink(Tint::White).hex(), "#ffffffff");
         }
     }
 

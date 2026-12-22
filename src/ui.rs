@@ -10,6 +10,7 @@ use rune_kit::{Kit, Menu, MenuMetrics, PaletteSeed, ScrollBar};
 use crate::actions;
 use crate::app::{App, Popover, now_ms, now_serial};
 use crate::edit::Place;
+use crate::engine::tailwind::HUES;
 use crate::engine::{Calc, Cell, Format, HAlign, Pos, Tint, Value, date, value};
 use crate::grid;
 use crate::store::Doc;
@@ -89,6 +90,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Popover::Agents => agents(app, &t, hair),
             Popover::TextColor | Popover::Fill => palette(app, &t, p),
         });
+        if app.more_colors && matches!(p, Popover::TextColor | Popover::Fill) {
+            root = root.child(tailwind(app, &t, p));
+        }
     }
     if let Some(req) = &app.menu {
         let mut layer = Vec::new();
@@ -586,7 +590,10 @@ fn toolbar(app: &App, t: &Theme, lights: f32) -> El {
                     .child(icon(glyph, 15.0).color(t.muted))
                     .child(el().size(14.0, 3.0).radius(t.round(1.5)).fill(tint)),
             )
-            .on_press(move |s: &mut App| s.popover = (s.popover != Some(p)).then_some(p))
+            .on_press(move |s: &mut App| {
+                s.popover = (s.popover != Some(p)).then_some(p);
+                (s.more_colors, s.over_color) = (false, None);
+            })
     };
     let gap = || el().w(10.0);
     row()
@@ -980,16 +987,25 @@ fn agents(app: &App, t: &Theme, hair: f32) -> El {
         .child(list)
 }
 
+/// The active cell's colour of the kind a popover changes.
+fn chosen(app: &App, p: Popover) -> Option<Tint> {
+    let style = app.style();
+    if p == Popover::Fill {
+        style.fill
+    } else {
+        style.color
+    }
+}
+
 fn palette(app: &App, t: &Theme, p: Popover) -> El {
     let fill = p == Popover::Fill;
-    let now = if fill {
-        app.style().fill
-    } else {
-        app.style().color
-    };
+    let now = chosen(app, p);
     let dot = |tint: Option<Tint>| {
         let (name, face, ink) = match tint {
-            None => (if fill { "No Fill" } else { "Default" }, t.bg, t.text),
+            None => {
+                let name = if fill { "No Fill" } else { "Default" };
+                (name.to_string(), t.bg, t.text)
+            }
             Some(c) => (c.name(), if fill { t.fill(c) } else { t.bg }, t.ink(c)),
         };
         let mark = match (now == tint, fill) {
@@ -1005,7 +1021,7 @@ fn palette(app: &App, t: &Theme, p: Popover) -> El {
         };
         el().key(format!("tint-{name}"))
             .role("button")
-            .label(name)
+            .label(name.clone())
             .help(name)
             .checked(now == tint)
             .focusable(true)
@@ -1022,6 +1038,27 @@ fn palette(app: &App, t: &Theme, p: Popover) -> El {
     let rows = all
         .chunks(5)
         .map(|r| row().gap(8.0).children(r.iter().map(|c| dot(*c))));
+    let more = row()
+        .key("more-colors")
+        .role("button")
+        .label("More Colors")
+        .focusable(true)
+        .w_full()
+        .h(26.0)
+        .pl(8.0)
+        .pr(5.0)
+        .items_center()
+        .radius(t.round(6.0))
+        .hover(t.hover)
+        .child(text("More").font(font(13.0, 400.0)).color(t.text).grow(1.0))
+        .child(icon(&icons::CHEVRON, 14.0).color(t.muted))
+        .on_hover_change(|s: &mut App, over, _| s.more_colors |= over)
+        .on_press(|s: &mut App| s.more_colors = true);
+    let more = if app.more_colors {
+        more.fill(t.hover)
+    } else {
+        more
+    };
     panel(t)
         .key("palette")
         .label(if fill { "Fill Color" } else { "Text Color" })
@@ -1032,5 +1069,69 @@ fn palette(app: &App, t: &Theme, p: Popover) -> El {
             8.0,
         )
         .on_escape(|s: &mut App, _| s.popover = None)
-        .child(col().padding(12.0).gap(8.0).children(rows))
+        .child(col().padding(12.0).gap(8.0).children(rows).child(more))
+}
+
+/// Every Tailwind colour: a column for each hue, light to dark, named as the pointer moves.
+fn tailwind(app: &App, t: &Theme, p: Popover) -> El {
+    const SIZE: f32 = 16.0;
+    let now = chosen(app, p);
+    let square = |tint: Tint| {
+        let on = now == Some(tint) || app.over_color == Some(tint);
+        let e = el()
+            .key(format!("tint-{}", tint.name()))
+            .role("button")
+            .label(tint.name())
+            .checked(now == Some(tint))
+            .size(SIZE, SIZE)
+            .fill(t.fill(tint))
+            .on_hover_change(move |s: &mut App, over, _| {
+                if over {
+                    s.over_color = Some(tint);
+                } else if s.over_color == Some(tint) {
+                    s.over_color = None;
+                }
+            })
+            .on_press(move |s: &mut App, tx: &mut Tx| s.tint(p == Popover::Fill, Some(tint), tx));
+        if on {
+            e.border(2.0, t.text_on(Some(tint)))
+        } else {
+            e
+        }
+    };
+    let shades: Vec<Tint> = Tint::shades().collect();
+    let rows = shades
+        .chunks(HUES.len())
+        .map(|r| row().children(r.iter().map(|c| square(*c))));
+    let named = app.over_color.or(now.filter(|c| c.fixed().is_some()));
+    let name = named.map_or_else(|| "Tailwind Colors".into(), Tint::name);
+    let plain = |tint| square(tint).radius(t.round(4.0)).border(1.0, t.faint);
+    panel(t)
+        .key("tailwind")
+        .label("Tailwind Colors")
+        .anchored("palette", Side::Bottom, Align::Center, 6.0)
+        .on_escape(|s: &mut App, _| s.popover = None)
+        .instant_changes()
+        .child(
+            col()
+                .padding(12.0)
+                .gap(8.0)
+                .child(
+                    row()
+                        .w_full()
+                        .h(SIZE)
+                        .gap(6.0)
+                        .items_center()
+                        .child(
+                            text(name)
+                                .key("color-name")
+                                .font(font(12.0, 500.0))
+                                .color(if named.is_some() { t.text } else { t.muted })
+                                .grow(1.0),
+                        )
+                        .child(plain(Tint::White))
+                        .child(plain(Tint::Black)),
+                )
+                .child(col().children(rows)),
+        )
 }

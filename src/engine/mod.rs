@@ -7,6 +7,7 @@ pub mod functions;
 pub mod parse;
 pub mod refs;
 pub mod sheet;
+pub mod tailwind;
 pub mod value;
 
 #[cfg(test)]

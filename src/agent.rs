@@ -46,11 +46,16 @@ pub fn tools() -> Vec<Json> {
             \"12%\" and \"2026-03-01\" also set the cell's format. Start text with ' to keep it as \
             text. null leaves a cell as it is and \"\" empties it."
     });
-    let tints: Vec<Json> = Tint::ALL
-        .iter()
-        .map(|t| json!(t.name()))
-        .chain([Json::Null])
-        .collect();
+    let named = Tint::ALL.map(Tint::name).join(", ");
+    let tint = |what: &str| {
+        json!({
+            "type": ["string", "null"],
+            "description": format!(
+                "{what} color: {named}, which suit light and dark mode, or a fixed one: Black, \
+                 White, or a Tailwind color such as \"Sky 400\"."
+            ),
+        })
+    };
     let tool = |name: &str, about: &str, reads: bool, required: &[&str], properties: Json| {
         json!({
             "name": name,
@@ -118,8 +123,8 @@ pub fn tools() -> Vec<Json> {
                 "bold": {"type": "boolean"},
                 "italic": {"type": "boolean"},
                 "align": {"enum": ["Left", "Center", "Right", null]},
-                "color": {"enum": tints, "description": "Text color."},
-                "fill": {"enum": tints, "description": "Background color."},
+                "color": tint("Text"),
+                "fill": tint("Background"),
                 "format": {"enum": ["Auto", "Number", "Currency", "Percent", "Date", "Text"]},
                 "decimals": {"type": ["integer", "null"], "minimum": 0, "maximum": 10},
             }),

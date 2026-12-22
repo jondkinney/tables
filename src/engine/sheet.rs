@@ -13,11 +13,14 @@ use super::date;
 use super::eval::{Computed, Env, Values};
 use super::parse::{self, Expr};
 use super::refs::{MAX_COLS, MAX_ROWS, Pos, Rect, Splice};
+use super::tailwind::{HUES, STEPS};
 use super::value::{self, ErrorKind, Format, Value};
 
-/// A palette entry rather than a fixed colour, so a table reads well in light and dark.
+/// A cell's colour, saved by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub enum Tint {
+    // Palette entries rather than fixed colours, so a table reads well in light and dark.
     Gray,
     Red,
     Orange,
@@ -27,9 +30,18 @@ pub enum Tint {
     Blue,
     Purple,
     Pink,
+    // Fixed colours, the same in light and dark.
+    Black,
+    White,
+    /// A Tailwind colour, by its place in [`HUES`] and [`STEPS`].
+    Shade {
+        hue: u8,
+        step: u8,
+    },
 }
 
 impl Tint {
+    /// The ones that suit both light and dark.
     pub const ALL: [Self; 9] = [
         Self::Gray,
         Self::Red,
@@ -42,18 +54,53 @@ impl Tint {
         Self::Pink,
     ];
 
-    pub fn name(self) -> &'static str {
+    /// Every Tailwind shade, one step at a time across the hues.
+    pub fn shades() -> impl Iterator<Item = Self> {
+        (0..STEPS.len() as u8)
+            .flat_map(|step| (0..HUES.len() as u8).map(move |hue| Self::Shade { hue, step }))
+    }
+
+    pub fn name(self) -> String {
         match self {
-            Self::Gray => "Gray",
-            Self::Red => "Red",
-            Self::Orange => "Orange",
-            Self::Yellow => "Yellow",
-            Self::Green => "Green",
-            Self::Teal => "Teal",
-            Self::Blue => "Blue",
-            Self::Purple => "Purple",
-            Self::Pink => "Pink",
+            Self::Shade { hue, step } => {
+                format!("{} {}", HUES[hue as usize].0, STEPS[step as usize])
+            }
+            named => format!("{named:?}"),
         }
+    }
+
+    /// The sRGB of a colour that is the same in light and dark.
+    pub fn fixed(self) -> Option<u32> {
+        match self {
+            Self::Black => Some(0x00_0000),
+            Self::White => Some(0xFF_FFFF),
+            Self::Shade { hue, step } => Some(HUES[hue as usize].1[step as usize]),
+            _ => None,
+        }
+    }
+}
+
+impl From<Tint> for String {
+    fn from(t: Tint) -> Self {
+        t.name()
+    }
+}
+
+impl TryFrom<String> for Tint {
+    type Error = String;
+
+    /// Reads a name, or a Tailwind class's ending such as `sky-400`.
+    fn try_from(s: String) -> Result<Self, String> {
+        let place = |i: Option<usize>| i.map(|i| i as u8);
+        let found = if let Some((hue, step)) = s.split_once([' ', '-']) {
+            let hue = place(HUES.iter().position(|h| h.0.eq_ignore_ascii_case(hue)));
+            let step = place(STEPS.iter().position(|n| step.parse() == Ok(*n)));
+            hue.zip(step).map(|(hue, step)| Self::Shade { hue, step })
+        } else {
+            (Self::ALL.into_iter().chain([Self::Black, Self::White]))
+                .find(|t| t.name().eq_ignore_ascii_case(&s))
+        };
+        found.ok_or_else(|| format!("{s:?} isn’t a color. Use one like Green or Sky 400."))
     }
 }
 
